@@ -15,6 +15,7 @@ import { MAPBOX_TOKEN, hasMapboxToken, MAP_UNAVAILABLE_HTML } from "@/config/con
 import { MAPBOX_LOADER_JS, KOSMIKS_PIN_CSS, KOSMIKS_PIN_JS } from "@/lib/map-html";
 import RemoteImage from '@/components/RemoteImage';
 import { useT, workTypeLabel } from '@/i18n';
+import { useRefreshOnReconnect } from '@/lib/offline-cache';
 
 const darkBrown = "#3C2C1E";
 const beige = "#D9C7AF";
@@ -257,6 +258,8 @@ const Saloons = () => {
                 setLoading(false);
             }
     }, [serviceId, salonId, workType]);
+    // Showing saved data from offline? Reload when the connection is back.
+    useRefreshOnReconnect(fetchSaloons);
 
     useEffect(() => {
         if (serviceId) {

@@ -15,6 +15,7 @@ import { Salon } from "@/types/salon";
 import Header from "@/components/Header";
 import SideMenu from "@/components/SideMenu";
 import { ALL_SERVICES, tr, useT, workTypeLabel, formatMoney } from '@/i18n';
+import { useRefreshOnReconnect } from '@/lib/offline-cache';
 
 // Colors
 const darkBrown = "#423120";
@@ -50,6 +51,8 @@ export default function ServicesPage() {
   const [error, setError] = useState<unknown>(null);
   // Bumped by the retry button / reconnect to re-run the fetch effect
   const [reloadKey, setReloadKey] = useState(0);
+  // Showing saved data from offline? Reload when the connection is back.
+  useRefreshOnReconnect(() => setReloadKey((k) => k + 1));
   const [dynamicCategoryName, setDynamicCategoryName] = useState<string>('');
   const [isMenuVisible, setMenuVisible] = useState(false);
 

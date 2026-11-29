@@ -115,6 +115,14 @@ export async function isOfflineNow(): Promise<boolean> {
   return state.isConnected === false;
 }
 
+/**
+ * Instant check without a new probe (the offline cache uses it to answer from
+ * saved data at once): no network at all, or the app already shows offline.
+ */
+export function isOfflineSync(): boolean {
+  return noNetwork || offline;
+}
+
 /** Calls `callback` each time the device goes from offline back to online. */
 export function useOnReconnect(callback: () => void) {
   const isOffline = useIsOffline();

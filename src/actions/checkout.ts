@@ -29,6 +29,18 @@ export interface ConfirmBookingResponse {
   status: string;
 }
 
+/**
+ * The chosen time was booked by someone else (or has passed) between picking
+ * it and paying: POST /api/checkout answered 409 `slot_taken`. Nothing was
+ * created and nothing charged; the customer should pick another time.
+ */
+export class SlotTakenError extends Error {
+  constructor() {
+    super('slot_taken');
+    this.name = 'SlotTakenError';
+  }
+}
+
 export interface CheckoutError {
   message: string;
   status?: number;
@@ -40,9 +52,8 @@ const createCheckoutSession = async (
   authToken?: string
 ): Promise<CheckoutResponse> => {
   try {
+    // customerInfo is personal data (name, email, phone): never log it.
     console.log('Creating checkout session for services:', saloonServiceIds);
-    console.log('Customer info:', customerInfo);
-    console.log('Auth token provided:', authToken ? 'Yes' : 'No');
 
     const adminApiKey = process.env.EXPO_PUBLIC_ADMIN_API_KEY || '';
     const headers: Record<string, string> = {
@@ -72,6 +83,7 @@ const createCheckoutSession = async (
     if (!response.ok) {
       const errorText = await response.text();
       console.error('Checkout API error:', response.status, errorText);
+      if (response.status === 409 && errorText.includes('slot_taken')) throw new SlotTakenError();
       throw ApiError.http(response.status);
     }
     

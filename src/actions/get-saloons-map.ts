@@ -1,6 +1,6 @@
 import { Salon } from '@/types/salon';
 import { API_ENDPOINTS } from '@/config/constants';
-import { apiFetch, ApiError } from '@/lib/api';
+import { cachedJson } from '@/lib/offline-cache';
 
 export interface MapSalonRequest {
   lat?: number;
@@ -26,45 +26,22 @@ export default async function getSaloonsMap(params?: MapSalonRequest): Promise<S
     console.log('Fetching salons from:', url);
     console.log('Map salons endpoint:', API_ENDPOINTS.SALONS_MAP);
 
-    const response = await apiFetch(url, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-    });
-
-    console.log('Response status:', response.status);
-    console.log('Response ok:', response.ok);
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('Response error text:', errorText);
-      throw ApiError.http(response.status);
+    let data: Salon[];
+    try {
+      data = await cachedJson<Salon[]>(url);
+    } catch (error) {
+      // Offline at a new position there is no saved "nearby" list: fall back
+      // to the saved list of all salons.
+      if (!params) throw error;
+      return await cachedJson<Salon[]>(API_ENDPOINTS.SALONS_MAP);
     }
-
-    const data = await response.json();
     console.log('Salons fetched successfully:', data.length, 'items');
 
     // If no salons found nearby, try to get all salons without location filter
     if (data.length === 0 && params) {
       console.log('No nearby salons found, fetching all salons...');
       const allSalonsUrl = API_ENDPOINTS.SALONS_MAP;
-      const allResponse = await apiFetch(allSalonsUrl, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      });
-
-      if (!allResponse.ok) {
-        const errorText = await allResponse.text();
-        console.error('All salons response error text:', errorText);
-        throw ApiError.http(allResponse.status);
-      }
-
-      const allData = await allResponse.json();
+      const allData = await cachedJson(allSalonsUrl);
       console.log('All salons fetched:', allData.length, 'items');
       return allData;
     }

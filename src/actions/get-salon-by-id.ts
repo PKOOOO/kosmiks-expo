@@ -1,6 +1,6 @@
 // src/app/actions/get-salon-by-id.ts
 import { API_BASE_URL } from "@/config/constants";
-import { apiFetch, ApiError } from '@/lib/api';
+import { cachedJson } from '@/lib/offline-cache';
 
 export interface SaloonImage {
   id: string;
@@ -67,19 +67,7 @@ const getSalonById = async (salonId: string, serviceId: string): Promise<SaloonD
     console.log('Fetching specific salon:', salonId, 'for service:', serviceId);
 
     // First get the salon details
-    const salonResponse = await apiFetch(`${API_BASE_URL}/public/saloons/${salonId}`, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!salonResponse.ok) {
-      throw ApiError.http(salonResponse.status);
-    }
-
-    const salonData = await salonResponse.json();
+    const salonData = await cachedJson(`${API_BASE_URL}/public/saloons/${salonId}`);
     console.log('Raw API response for salon:', JSON.stringify(salonData, null, 2));
 
     // Filter saloon services to only include the specific service

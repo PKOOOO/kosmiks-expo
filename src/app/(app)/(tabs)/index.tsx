@@ -16,6 +16,7 @@ import { API_ENDPOINTS } from "@/config/constants";
 import ErrorState from "@/components/ErrorState";
 import RemoteImage from '@/components/RemoteImage';
 import { useT, tr } from '@/i18n';
+import { useRefreshOnReconnect } from '@/lib/offline-cache';
 
 const DISMISSED_RATINGS_KEY = '@cosmix_dismissed_rating_bookings';
 
@@ -170,6 +171,8 @@ export default function Page() {
       setLoading(false);
     }
   }, []);
+  // Showing saved data from offline? Reload when the connection is back.
+  useRefreshOnReconnect(fetchCategories);
 
   useEffect(() => {
     fetchCategories();

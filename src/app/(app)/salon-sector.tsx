@@ -15,6 +15,7 @@ import getSaloonsMap from "@/actions/get-saloons-map";
 import getCategories from "@/actions/get-categories";
 import { Category } from "@/types";
 import { useT } from '@/i18n';
+import { useRefreshOnReconnect } from '@/lib/offline-cache';
 
 const darkBrown = "#3C2C1E";
 const beige = "#D9C7AF";
@@ -36,6 +37,8 @@ const SalonSector = () => {
     const [error, setError] = useState<unknown>(null);
     // Bumped by the retry button / reconnect to re-run the fetch effect
     const [reloadKey, setReloadKey] = useState(0);
+    // Showing saved data from offline? Reload when the connection is back.
+    useRefreshOnReconnect(() => setReloadKey((k) => k + 1));
     const [isMenuVisible, setMenuVisible] = useState(false);
 
     // Hero box carousel state: 0 = title, 1+ = images

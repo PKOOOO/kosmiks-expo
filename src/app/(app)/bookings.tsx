@@ -23,6 +23,7 @@ import Header from "@/components/Header";
 import { useUser, useAuth } from "@clerk/clerk-expo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { apiFetch, apiHeaders } from "@/lib/api";
+import { cachedJson, useRefreshOnReconnect } from "@/lib/offline-cache";
 import { useT, tr } from '@/i18n';
 
 const beige = "#D9C7AF";
@@ -33,11 +34,8 @@ const { width: screenWidth } = Dimensions.get("window");
 // Function to fetch salon details by ID
 const fetchSalonDetails = async (salonId: string) => {
   try {
-    const response = await fetch(`${API_ENDPOINTS.SALONS}/${salonId}`);
-    if (response.ok) {
-      const salon = await response.json();
-      return salon.name || tr('home.salon');
-    }
+    const salon = await cachedJson<{ name?: string }>(`${API_ENDPOINTS.SALONS}/${salonId}`, { headers: apiHeaders() });
+    return salon.name || tr('home.salon');
   } catch (error) {
     console.error("Error fetching salon details:", error);
   }
@@ -162,6 +160,8 @@ export default function BookingsScreen() {
       setLoading(false);
     }
   };
+  // Showing saved data from offline? Reload when the connection is back.
+  useRefreshOnReconnect(fetchBookings);
 
   const onRefresh = async () => {
     setRefreshing(true);

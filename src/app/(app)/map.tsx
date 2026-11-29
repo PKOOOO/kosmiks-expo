@@ -18,6 +18,7 @@ import RemoteImage from '@/components/RemoteImage';
 import { TimeSlot } from '@/lib/opening-hours';
 import { MAPBOX_LOADER_JS, KOSMIKS_PIN_CSS, KOSMIKS_PIN_JS, BUILDING_HIGHLIGHT_JS } from '@/lib/map-html';
 import { ALL_SERVICES, useT } from '@/i18n';
+import { useRefreshOnReconnect } from '@/lib/offline-cache';
 
 // Extended interface for map salon data
 interface MapSalon extends Saloon {
@@ -223,6 +224,8 @@ export default function MapScreen() {
       setSalonsLoading(false);
     }
   };
+  // Showing saved data from offline? Reload when the connection is back.
+  useRefreshOnReconnect(fetchSalons);
 
   const requestLocationPermission = async () => {
     try {

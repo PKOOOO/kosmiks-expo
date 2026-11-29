@@ -1,7 +1,7 @@
 // src/app/components/CheckoutButton.tsx
 import React, { useState } from 'react';
 import { Alert, TouchableOpacity, View, Text, ActivityIndicator } from 'react-native';
-import { initiateCheckout, confirmBooking, ConfirmBookingError, CustomerInfo } from '../actions/checkout';
+import { initiateCheckout, confirmBooking, ConfirmBookingError, CustomerInfo, SlotTakenError } from '../actions/checkout';
 import { SaloonService } from '@/types';
 import { useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
@@ -234,6 +234,12 @@ const CheckoutButtonInner: React.FC<CheckoutButtonProps> = ({
       await attemptConfirm();
     } catch (error) {
       console.error('Checkout error:', error);
+      if (error instanceof SlotTakenError) {
+        // Someone else booked this time a moment ago: nothing was created or charged.
+        Alert.alert(t('checkout.slotTakenTitle'), `${t('checkout.slotTakenBody')}\n\n${t('checkout.notCharged')}`);
+        onError?.(error);
+        return;
+      }
       // Before payment succeeded: nothing was charged. Stripe's messages are
       // written for customers; anything else gets friendly copy, never the
       // raw error text.

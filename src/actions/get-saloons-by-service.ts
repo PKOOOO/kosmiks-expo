@@ -1,6 +1,6 @@
 // src/app/actions/get-saloons-by-service.ts
 import { API_BASE_URL } from "@/config/constants";
-import { apiFetch, ApiError } from '@/lib/api';
+import { cachedJson } from '@/lib/offline-cache';
 
 export interface SaloonImage {
   id: string;
@@ -70,19 +70,7 @@ const getSaloonsByService = async (serviceId: string, workType?: string): Promis
       url += `?workType=${encodeURIComponent(workType)}`;
     }
 
-    const response = await apiFetch(url, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      throw ApiError.http(response.status);
-    }
-
-    const data: ServiceWithSaloons = await response.json();
+    const data: ServiceWithSaloons = await cachedJson(url);
     console.log('Raw API response for service:', JSON.stringify(data, null, 2));
     console.log('First saloon service data:', JSON.stringify(data.saloonServices[0], null, 2));
 

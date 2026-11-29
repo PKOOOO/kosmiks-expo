@@ -11,6 +11,7 @@ import CategoryCardGrid from "@/components/CategoryCardGrid";
 import ErrorState from "@/components/ErrorState";
 
 import { useT } from '@/i18n';
+import { useRefreshOnReconnect } from '@/lib/offline-cache';
 const Categories: React.FC = () => {
   const { t } = useT();
   const router = useRouter();
@@ -41,6 +42,8 @@ const Categories: React.FC = () => {
       setLoading(false);
     }
   }, []);
+  // Showing saved data from offline? Reload when the connection is back.
+  useRefreshOnReconnect(fetchCategories);
 
   useEffect(() => {
     fetchCategories();

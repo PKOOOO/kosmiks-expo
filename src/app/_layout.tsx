@@ -18,6 +18,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_ENDPOINTS } from "@/config/constants";
 import { loadLanguage, useLanguage } from "@/i18n";
 import { apiFetch, apiHeaders } from "@/lib/api";
+import { clearUserCache } from "@/lib/offline-cache";
 
 // isRunningInExpoGo() is what expo-notifications itself uses; the
 // executionEnvironment check alone returned false in Expo Go (SDK 58).
@@ -136,6 +137,17 @@ function PushNotificationRegistrar() {
     })();
   }, [isSignedIn]);
 
+  return null;
+}
+
+// Saved offline copies of personal data (bookings) belong to whoever was
+// signed in: wipe them whenever nobody is (sign-out, account deletion), so the
+// next person on this phone can't see them offline.
+function UserCacheGuard() {
+  const { isLoaded, isSignedIn } = useAuth();
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) void clearUserCache();
+  }, [isLoaded, isSignedIn]);
   return null;
 }
 
@@ -284,6 +296,7 @@ export default function Layout() {
       <ClerkLoadedWithTimeout>
         <PushNotificationRegistrar />
         <LanguageSync />
+        <UserCacheGuard />
         <StripeProvider
           publishableKey={stripePublishableKey}
           merchantIdentifier="merchant.com.kosmiks.app"

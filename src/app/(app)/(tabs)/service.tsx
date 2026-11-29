@@ -12,7 +12,7 @@ import { Salon } from "@/types/salon";
 import getSaloonsMap from "@/actions/get-saloons-map";
 import { API_ENDPOINTS } from "@/config/constants";
 import ErrorState from "@/components/ErrorState";
-import { apiFetch, ApiError } from "@/lib/api";
+import { cachedJson, useRefreshOnReconnect } from "@/lib/offline-cache";
 import RemoteImage from '@/components/RemoteImage';
 import { useT } from '@/i18n';
 
@@ -118,9 +118,7 @@ export default function ServicesPage() {
     try {
       setPopularLoading(true);
       setPopularError(null);
-      const res = await apiFetch(`${API_ENDPOINTS.CATEGORIES}?popular=true&global=true`);
-      if (!res.ok) throw ApiError.http(res.status);
-      const data = await res.json();
+      const data = await cachedJson(`${API_ENDPOINTS.CATEGORIES}?popular=true&global=true`);
       const categoriesData: Category[] = Array.isArray(data) ? data.filter(Boolean) : [];
       setPopularCategories(categoriesData);
     } catch (e) {
@@ -130,6 +128,8 @@ export default function ServicesPage() {
       setPopularLoading(false);
     }
   }, []);
+  // Showing saved data from offline? Reload when the connection is back.
+  useRefreshOnReconnect(fetchPopular);
 
   useEffect(() => {
     fetchPopular();
@@ -141,19 +141,7 @@ export default function ServicesPage() {
       try {
         setServicesLoading(true);
         setServicesError(null);
-        const res = await apiFetch(API_ENDPOINTS.SERVICES, {
-          method: 'GET',
-          headers: {
-            'Accept': 'application/json',
-            'Content-Type': 'application/json',
-          },
-        });
-
-        if (!res.ok) {
-          throw ApiError.http(res.status);
-        }
-
-        const data = await res.json();
+        const data = await cachedJson(API_ENDPOINTS.SERVICES);
         setAllServices(data);
       } catch (err) {
         setServicesError(err);
@@ -196,6 +184,8 @@ export default function ServicesPage() {
   useEffect(() => {
     reloadSearchData();
   }, [reloadSearchData]);
+  // Showing saved data from offline? Reload when the connection is back.
+  useRefreshOnReconnect(reloadSearchData);
 
   // The error (if any) behind the current search type's results.
   const searchError =
