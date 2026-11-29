@@ -1,5 +1,5 @@
 // src/app/(app)/profile-edit.tsx
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   SafeAreaView,
   ScrollView,
@@ -28,15 +28,16 @@ export default function ProfileEditPage() {
   const router = useRouter();
   const { isSignedIn, isLoaded: authLoaded } = useAuth();
   const isFocused = useIsFocused();
+  const filled = useRef(false);
   const { user: clerkUser, isLoaded: userLoaded } = useUser();
   const [isMenuVisible, setMenuVisible] = useState(false);
 
   // Form state
   const [name, setName] = useState("");
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
+  const savedName = clerkUser?.fullName?.trim() || clerkUser?.firstName?.trim() || "";
+  const email = clerkUser?.primaryEmailAddress?.emailAddress || "";
+  const changed = name.trim() !== savedName;
 
   const [fontsLoaded] = useFonts({
     'Philosopher-Regular': require("../../assets/app-fonts/Philosopher-Regular.ttf"),
@@ -59,34 +60,37 @@ export default function ProfileEditPage() {
       return;
     }
 
-    // Load user data from Clerk
-    if (clerkUser) {
-      const fullName = clerkUser.fullName || clerkUser.firstName || "";
-      setName(fullName);
-      setEmail(clerkUser.primaryEmailAddress?.emailAddress || "");
-      // Extract username from name (first name)
-      setUsername(clerkUser.firstName || fullName.split(' ')[0] || "");
-      // Phone might not be in user object, so leave empty or get from user.phoneNumbers if exists
-      const phoneNumber = clerkUser.phoneNumbers?.[0]?.phoneNumber || "";
-      setPhone(phoneNumber);
+    // Fill the name once from Clerk (later Clerk updates must not overwrite
+    // what the person is typing).
+    if (clerkUser && !filled.current) {
+      filled.current = true;
+      setName(clerkUser.fullName || clerkUser.firstName || "");
     }
   }, [clerkUser, isSignedIn, authLoaded, userLoaded, router, isFocused]);
 
+  // Only the name can be changed. It is saved on the Clerk user; the backend
+  // copies it from Clerk into users.name on the next request
+  // (getOrCreateUserFromClerk), so bookings and the salon see it. The email
+  // is the Google sign-in address and is shown read-only.
   const handleSave = async () => {
-    if (!name || !email) {
+    const trimmed = name.trim().replace(/\s+/g, " ");
+    if (!trimmed) {
       Alert.alert(t('common.error'), t('settings.saveMissing'));
       return;
     }
+    if (!clerkUser || !changed) return;
 
     setLoading(true);
     try {
-      // TODO: Implement update user API call here
-      // await updateUser({ name, email, phone });
+      const [firstName, ...rest] = trimmed.split(" ");
+      await clerkUser.update({ firstName, lastName: rest.join(" ") });
+      setName(trimmed);
 
       Alert.alert(t('common.success'), t('settings.saved'), [
         { text: t('common.ok'), onPress: () => router.back() }
       ]);
     } catch (error) {
+      console.warn("[SETTINGS] Name update failed:", (error as any)?.errors?.[0]?.code ?? error);
       Alert.alert(t('common.error'), t('settings.saveFailed'));
     } finally {
       setLoading(false);
@@ -128,51 +132,36 @@ export default function ProfileEditPage() {
           {/* Form Fields */}
           <View style={styles.formContainer}>
 
-            {/* Käyttäjänimi (Username) */}
+            {/* Name — saved to Clerk */}
             <View style={styles.fieldContainer}>
               <Text style={styles.label}>{t('settings.username')}</Text>
               <TextInput
                 style={styles.input}
-                value={username}
-                onChangeText={setUsername}
+                value={name}
+                onChangeText={setName}
                 placeholder={t('settings.usernamePlaceholder')}
                 placeholderTextColor={darkBrown + "80"}
+                autoCapitalize="words"
+                autoComplete="name"
+                maxLength={80}
               />
             </View>
 
-            {/* Sähköpostiosoite (Email) */}
+            {/* Email — read-only (Google sign-in address) */}
             <View style={styles.fieldContainer}>
               <Text style={styles.label}>{t('settings.email')}</Text>
-              <TextInput
-                style={styles.input}
-                value={email}
-                onChangeText={setEmail}
-                placeholder="anna@example.com"
-                placeholderTextColor={darkBrown + "80"}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-            </View>
-
-            {/* Puhelin (Phone) */}
-            <View style={styles.fieldContainer}>
-              <Text style={styles.label}>{t('settings.phone')}</Text>
-              <TextInput
-                style={styles.input}
-                value={phone}
-                onChangeText={setPhone}
-                placeholder="+358 123456789"
-                placeholderTextColor={darkBrown + "80"}
-                keyboardType="phone-pad"
-              />
+              <View style={[styles.input, styles.readOnly]}>
+                <Text style={styles.readOnlyText} numberOfLines={1}>{email}</Text>
+              </View>
+              <Text style={styles.hint}>{t('settings.emailLocked')}</Text>
             </View>
           </View>
 
           {/* Save Button */}
           <TouchableOpacity
-            style={[styles.saveButton, loading && styles.saveButtonDisabled]}
+            style={[styles.saveButton, (loading || !changed) && styles.saveButtonDisabled]}
             onPress={handleSave}
-            disabled={loading}
+            disabled={loading || !changed}
           >
             {loading ? (
               <ActivityIndicator size="small" color={darkBrown} />
@@ -234,8 +223,9 @@ const styles = StyleSheet.create({
   titleLine: {
     height: 2,
     backgroundColor: titleLine,
-    width: "118%",
-    alignSelf: "center",
+    // Edge to edge inside the card's border: cancel the card's side padding
+    // (a percentage width overshot the card on narrow phones).
+    marginHorizontal: -24,
     marginBottom: 24,
   },
   formContainer: {
@@ -259,6 +249,21 @@ const styles = StyleSheet.create({
     fontFamily: "Philosopher-Bold",
     color: darkBrown,
     borderWidth: 0,
+  },
+  readOnly: {
+    backgroundColor: "#F4EDE5",
+    justifyContent: "center",
+  },
+  readOnlyText: {
+    fontSize: 15,
+    fontFamily: "Philosopher-Bold",
+    color: darkBrown + "99",
+  },
+  hint: {
+    fontSize: 13,
+    fontFamily: "Philosopher-Regular",
+    color: darkBrown + "99",
+    marginLeft: 4,
   },
   saveButton: {
     backgroundColor: lightBeige,

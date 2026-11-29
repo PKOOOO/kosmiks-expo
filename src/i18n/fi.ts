@@ -279,10 +279,10 @@ const fi = {
     saved: "Tiedot tallennettiin onnistuneesti",
     saveFailed: "Tietojen tallennus epäonnistui",
     title: "Asetukset",
-    username: "Käyttäjänimi",
-    usernamePlaceholder: "Anna käyttäjänimesi",
+    username: "Nimi",
+    usernamePlaceholder: "Nimesi",
     email: "Sähköpostiosoite",
-    phone: "Puhelin",
+    emailLocked: "Tämä on Google-kirjautumisesi sähköposti, eikä sitä voi vaihtaa täällä.",
   },
   signIn: {
     wait: "Odota",

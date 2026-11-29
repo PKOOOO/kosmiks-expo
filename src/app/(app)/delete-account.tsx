@@ -2,11 +2,11 @@
 // What is erased and what is kept is explained on screen; the server
 // (DELETE /api/user/account) refuses while there are upcoming bookings or
 // unwithdrawn earnings, and for admins.
-import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Alert, KeyboardAvoidingView, Keyboard } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth, useClerk } from '@clerk/clerk-expo';
 import Header from '@/components/Header';
@@ -20,6 +20,7 @@ const beige = '#D9C7AF';
 const sand = '#F4EDE5';
 const red = '#B3261E';
 const muted = '#8A7A6A';
+const hairline = '#EDE3D7';
 
 const BLOCKED: Record<string, TKey> = {
   admin: 'deleteAccount.blockedAdmin',
@@ -36,6 +37,13 @@ export default function DeleteAccountScreen() {
   const [confirmText, setConfirmText] = useState('');
   const [busy, setBusy] = useState(false);
   const [deleted, setDeleted] = useState(false);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+
+  // Once the keyboard is up, bring the input and the button into view.
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => scrollRef.current?.scrollToEnd({ animated: true }));
+    return () => sub.remove();
+  }, []);
 
   const word = t('deleteAccount.confirmWord');
   const ready = confirmText.trim().toUpperCase() === word.toUpperCase();
@@ -82,37 +90,36 @@ export default function DeleteAccountScreen() {
   const erased: TKey[] = ['deleteAccount.erased1', 'deleteAccount.erased2', 'deleteAccount.erased3'];
   const kept: TKey[] = ['deleteAccount.kept1', 'deleteAccount.kept2'];
 
+  // Plain text, no cards or icons (client: the boxed version looked generic).
+  const section = (title: TKey, items: TKey[]) => (
+    <View style={{ marginBottom: 20 }}>
+      <Text style={{ fontFamily: 'Philosopher-Bold', fontSize: 16, color: darkBrown, marginBottom: 6 }}>{t(title)}</Text>
+      {items.map((k) => (
+        <Text key={k} style={{ fontFamily: 'Philosopher-Regular', fontSize: 15, lineHeight: 22, color: darkBrown, marginBottom: 2 }}>
+          {'\u2013 '}{t(k)}
+        </Text>
+      ))}
+    </View>
+  );
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }} edges={['top', 'left', 'right']}>
       <Header title="KOSMIKS" showBack showMenu={false} onBackPress={() => router.back()} disableSafeAreaPadding />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-          <Text style={{ fontFamily: 'Philosopher-Bold', fontSize: 26, color: darkBrown, marginBottom: 8 }}>
+      {/* "padding" on Android too: with edge-to-edge (SDK 58) the window no
+          longer resizes for the keyboard, so the input was hidden under it. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 24, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+          <Text style={{ fontFamily: 'Philosopher-Bold', fontSize: 24, color: darkBrown, marginBottom: 10 }}>
             {t('deleteAccount.title')}
           </Text>
-          <Text style={{ fontFamily: 'Philosopher-Regular', fontSize: 15, lineHeight: 22, color: muted, marginBottom: 20 }}>
+          <Text style={{ fontFamily: 'Philosopher-Regular', fontSize: 15, lineHeight: 22, color: muted, marginBottom: 24 }}>
             {t('deleteAccount.intro')}
           </Text>
 
-          <View style={{ backgroundColor: sand, borderRadius: 18, padding: 16, marginBottom: 12 }}>
-            <Text style={{ fontFamily: 'Philosopher-Bold', fontSize: 16, color: darkBrown, marginBottom: 8 }}>{t('deleteAccount.erasedTitle')}</Text>
-            {erased.map((k) => (
-              <View key={k} style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }}>
-                <Ionicons name="trash-outline" size={16} color={red} style={{ marginTop: 2 }} />
-                <Text style={{ flex: 1, fontFamily: 'Philosopher-Regular', fontSize: 14, lineHeight: 20, color: darkBrown }}>{t(k)}</Text>
-              </View>
-            ))}
-          </View>
+          {section('deleteAccount.erasedTitle', erased)}
+          {section('deleteAccount.keptTitle', kept)}
 
-          <View style={{ backgroundColor: sand, borderRadius: 18, padding: 16, marginBottom: 24 }}>
-            <Text style={{ fontFamily: 'Philosopher-Bold', fontSize: 16, color: darkBrown, marginBottom: 8 }}>{t('deleteAccount.keptTitle')}</Text>
-            {kept.map((k) => (
-              <View key={k} style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }}>
-                <Ionicons name="document-text-outline" size={16} color={muted} style={{ marginTop: 2 }} />
-                <Text style={{ flex: 1, fontFamily: 'Philosopher-Regular', fontSize: 14, lineHeight: 20, color: darkBrown }}>{t(k)}</Text>
-              </View>
-            ))}
-          </View>
+          <View style={{ height: 1, backgroundColor: hairline, marginBottom: 24 }} />
 
           <Text style={{ fontFamily: 'Philosopher-Bold', fontSize: 15, color: darkBrown, marginBottom: 8 }}>
             {t('deleteAccount.typeToConfirm', { word })}
@@ -125,7 +132,7 @@ export default function DeleteAccountScreen() {
             autoCapitalize="characters"
             autoCorrect={false}
             style={{
-              height: 50, borderRadius: 14, borderWidth: 1.5, borderColor: ready ? red : beige,
+              height: 50, borderRadius: 25, borderWidth: 1, borderColor: ready ? red : beige,
               paddingHorizontal: 16, fontFamily: 'Philosopher-Bold', fontSize: 17, color: darkBrown, marginBottom: 16,
             }}
           />
@@ -135,7 +142,7 @@ export default function DeleteAccountScreen() {
             disabled={!ready || busy}
             activeOpacity={0.85}
             accessibilityRole="button"
-            style={{ height: 52, borderRadius: 26, backgroundColor: ready ? red : '#E8D9C8', alignItems: 'center', justifyContent: 'center' }}
+            style={{ height: 50, borderRadius: 25, backgroundColor: ready ? red : sand, alignItems: 'center', justifyContent: 'center' }}
           >
             {busy
               ? <ActivityIndicator color="#FFFFFF" />

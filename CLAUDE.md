@@ -141,7 +141,7 @@ Verified on 23 Oct 2026: a provider account signed in on the Kosmiks build and k
 
 **How it was fixed:** the Next.js dashboard was dead code, so it was deleted (`app/dashboard/`, `app/admin/`, `app/(root)/`, `/sign-up`, `/reset-password`, `/post-sign-in`, orphaned components), `<ClerkProvider>` removed, the alias and `lib/fake-clerk.tsx` deleted, both remaining `auth()` call sites removed. `WebhookEvent` now imports from `@clerk/backend`.
 
-`@clerk/nextjs` has zero source importers. Still in `package.json` — safe to uninstall.
+`@clerk/nextjs` was uninstalled on 29 Nov 2026.
 
 ---
 
@@ -204,6 +204,7 @@ const EXPO_PUSH_PROJECT_ID =
 | C2 | Provider cancels a booking (includes the reason and "payment will be refunded") | Customer | `provider/bookings/[bookingId]` PUT (added 26 Oct 2026) |
 | C3 | Admin changes a booking's status | Customer | `bookings/[bookingId]` PATCH (added 26 Oct 2026) |
 | P9 | Payout sent (old manual SEPA payouts only) | Provider | `admin/payouts/[id]` |
+| C4 | Appointment reminder: day before + ~2 h before | Customer | cron `booking-reminders` (§8 C4) |
 
 Guest bookings are attached to the service user, so C2/C3 only reach customers who were signed in when they booked.
 
@@ -223,9 +224,14 @@ curl -X POST https://exp.host/--/api/v2/push/getReceipts \
 
 `"status":"ok"` on **send** only means Expo queued it. The **receipt** tells you whether FCM accepted it. Send ok + receipt `DeviceNotRegistered` = dead token. `send-notification.ts` does **not** check receipts.
 
-### ⏳ Not yet implemented
+### C4 appointment reminders (29 Nov 2026)
 
-- **C4** appointment reminder — needs a cron job.
+`lib/booking-reminders.ts` (`sendBookingReminders()`), run every 10 min via `GET /api/cron/booking-reminders` (`CRON_SECRET`), called by the same Railway cron service as the expiry job (`cron-expire-bookings`, `CRON_PATH` lists both paths):
+- **day** reminder ~24 h before (`push.reminderDay`, "Muistutus varauksesta" + service, salon, date/time) and **soon** reminder ~2 h before (`push.reminderSoon`, "Varauksesi klo 14:00" + service, salon, address), in the customer's language.
+- Only `confirmed` bookings of signed-in customers (guests are on the service user). A reminder is skipped when the booking was made after its moment (booked for this afternoon → no day reminder).
+- `bookings.reminderDaySentAt` / `reminderSoonSentAt` are claimed with a conditional `updateMany` before sending → never twice, even with overlapping runs. Several bookings of one customer at one salon in a run → one push.
+- Push data `{ type: "booking_reminder", bookingId }`. In the app, `BookingPushOpener` (`src/app/_layout.tsx`) opens `/bookings?view=upcoming` when a reminder or confirmation push is tapped.
+- Tested in Node with stubs (windows, late bookings, cancelled, grouping, no repeats).
 
 ---
 
@@ -244,7 +250,7 @@ curl -X POST https://exp.host/--/api/v2/push/getReceipts \
 | `<RemoteImage />` | `src/components/RemoteImage.tsx` | `expo-image` with `cachePolicy="memory-disk"` (seen photos work offline) and a beige image-icon fallback on failure. Same props as `Image` (`source`, `style`, `resizeMode`, `onError`) plus NativeWind `className` via `cssInterop`. Use it for every remote image; bundled `require(...)` images can stay on `Image` |
 
 - All `src/actions/*` go through `apiFetch` and throw `ApiError`.
-- Screens using `ErrorState`: home categories, `categories.tsx`, `saloons.tsx`, `services.tsx`, `salon-sector.tsx`, search (`(tabs)/service.tsx` — popular + search results; "Ei löytynyt" only when data actually loaded), `MyBookings`, `ReviewsSection`. `map.tsx` keeps its own card but uses `describeError` + `useOnReconnect`.
+- Screens using `ErrorState`: home categories, `categories.tsx`, `saloons.tsx`, `services.tsx`, `salon-sector.tsx`, search (`(tabs)/service.tsx` — popular + search results; "Ei löytynyt" only when data actually loaded), `ReviewsSection`. `map.tsx` keeps its own card but uses `describeError` + `useOnReconnect`.
 - **Checkout** refuses to start offline (`isOfflineNow`), and the pre-payment failure alert says "Veloitusta ei tehty". Stripe's own payment-sheet messages (`UserFacingError`) are still shown as-is.
 - **Onboarding uploads** (Phase 2 documents, Phase 3 photos) refuse to start offline.
 - **Backend:** `GET /api/public/health` (`app/api/public/health/route.ts`, runs `SELECT 1`, `no-store`). `/api/public/categories` sends `Cache-Control: public, s-maxage=60, stale-while-revalidate=300`.
@@ -328,7 +334,7 @@ Required by the App Store and Google Play. Settings (`profile-edit.tsx`) → "Po
 | `cosmix-admin` | `2bbde094-0b79-4600-a025-733aab2ac209` | The API. Built by Railpack from GitHub `PKOOOO/cosmix-admin` `main` — **every push to main deploys**. Healthcheck `/api/public/health`, restart on failure. Domains: `www.kosmiks.com`, `kosmiks.com`, `cosmix-admin-production.up.railway.app` |
 | `Postgres` | `51a0abc7-f33b-4df8-a923-0608cda0c7d3` | PostgreSQL 18. **No public port** — the API reaches it over the private network (`DATABASE_URL=${{Postgres.DATABASE_URL}}`) |
 | `cron-push-receipts` | `0546d7ee-17fb-48bf-b2dc-fc1f211e00b1` | `alpine` + `wget` → `GET /api/cron/push-receipts`, schedule `0 4 * * *` (UTC) |
-| `cron-expire-bookings` | `e2146d20-0a80-46e3-b383-403ff08f8feb` | same setup (`alpine:3.20`, wget, `CRON_PATH=/api/cron/expire-bookings`) → schedule `*/10 * * * *` — frees abandoned checkouts (§13). Created 29 Nov 2026; first manual run OK (`checked 0`). Schedule confirmed live 29 Nov 2026. **It had to be set in the dashboard** — the Railway MCP `update-service` (`updateVmCronSchedule is not a function`) and the API `serviceInstanceUpdate` both failed |
+| `cron-expire-bookings` | `e2146d20-0a80-46e3-b383-403ff08f8feb` | same setup (`alpine:3.20`, wget, `CRON_PATH=/api/cron/expire-bookings`) → schedule `*/10 * * * *` — frees abandoned checkouts (§13) and, since 29 Nov 2026, sends C4 reminders: `CRON_PATH` holds both paths separated by a space and the start command loops over them. Created 29 Nov 2026; first manual run OK (`checked 0`). Schedule confirmed live 29 Nov 2026. **It had to be set in the dashboard** — the Railway MCP `update-service` (`updateVmCronSchedule is not a function`) and the API `serviceInstanceUpdate` both failed |
 
   (`cron-payouts` existed from 8 Nov until Stripe Connect replaced it the same day; deleted.) The cron reads `CRON_SECRET=${{cosmix-admin.CRON_SECRET}}` and `API_HOST=${{cosmix-admin.RAILWAY_PUBLIC_DOMAIN}}`; logs are in each cron service.
 - **Database access from this machine:** `railway ssh -p <project> -e production -s Postgres -- psql -U "$PGUSER" -d "$PGDATABASE"` (SSH key `kosmiks-laptop`, `~/.ssh/id_ed25519`, registered with Railway on 8 Nov 2026). For a one-off script, pipe SQL into `psql -f -`. Prisma CLI commands (`db push`, `migrate diff`) can't reach the private DB from here — run them through `railway ssh` into `cosmix-admin`, or temporarily add a TCP proxy (needs approval).
@@ -510,7 +516,7 @@ EXPO_PUBLIC_ADMIN_DASHBOARD_URL=https://www.kosmiks.com
 - [x] **Abandoned `pending` bookings — FIXED 29 Nov 2026.** `lib/expire-bookings.ts` (`expireAbandonedBookings()`), run every 10 min by `GET /api/cron/expire-bookings` (`CRON_SECRET`): pending bookings older than 30 min are checked in Stripe — paid/processing → confirmed via `confirmPendingBookings()` (late payment never lost); otherwise the PaymentIntent is **cancelled first** (so it can't be paid later), then the bookings are cancelled (`cancelReason` "Payment not completed", no push/email); if the cancel fails because the payment just succeeded they're confirmed; Stripe unreachable → next run. Bookings with no PaymentIntent are cancelled; checkout also cancels its bookings at once if creating the PaymentIntent fails. A slot is held at most ~40 min. Tested in Node with stubs (9 cases). **Needs the Railway cron service `cron-expire-bookings` (`*/10 * * * *`, same image/vars as `cron-push-receipts`)** — see §9.
 - [x] **Double booking — FIXED 29 Nov 2026.** `POST /api/checkout` validates the time (real, not in the past → else 409 `slot_taken`), then in one transaction takes a per-salon Postgres advisory lock (`lockSalon()`, `pg_advisory_xact_lock(hashtext('booking:'+saloonId))`, salons locked in sorted order), re-checks overlap and creates the pending bookings; a taken time → **409 `{ code: "slot_taken" }`**, nothing created. The time picker and checkout share `lib/booking-slots.ts` (`salonDurations`, `busyIntervals`, `overlaps`), so they can't disagree. App: `SlotTakenError` (`src/actions/checkout.ts`) → "Aika ehdittiin juuri varata… Valitse toinen aika. Veloitusta ei tehty." Old APKs show the generic "Varaus epäonnistui". Lock SQL verified on production (read-only transaction).
 - [x] **First Friday payouts cron run — 30 Oct 2026, correct.** It created two `scheduled` payouts with the 10% fee applied (85 € → 76.50 €, 25 € → 22.50 €); they were test data and were deleted on 8 Nov 2026. Superseded by Stripe Connect withdrawals (no payout cron).
-- [ ] **C4 appointment reminder** — push to the customer the day before / a few hours before (cron).
+- [x] **C4 appointment reminder — built 29 Nov 2026** (§8). Needs the two `bookings.reminder*SentAt` columns in the database **before** the backend deploy, and the cron's `CRON_PATH` extended to include `/api/cron/booking-reminders`.
 - [ ] Next: customer cancel once the client decides the rule.
 
 ### 🟠 Railway / Stripe migration follow-ups (8 Nov 2026)
@@ -531,13 +537,11 @@ EXPO_PUBLIC_ADMIN_DASHBOARD_URL=https://www.kosmiks.com
 - [ ] `support@kosmiks.com` must exist before launch — the deletion page tells people without the app to email it.
 
 ### 🟡 Housekeeping
-- [ ] Dead code found during translation (not translated, not imported anywhere): `ServiceSelection`, `ServiceBooking`, `BookingConfirmation`, `ServiceCard`, `BookingCalendar`, `MyBookings`, `LoadingOverlay`, `PaytrailPayment*`/`PaymentSheet`, and the routes `src/app/(app)/success.tsx` / `cancel.tsx` (old pay-at-salon copy). Delete them.
+- [x] Dead code deleted 29 Nov 2026: app components `ServiceSelection`, `ServiceBooking`, `BookingConfirmation`, `ServiceCard`, `BookingCalendar`, `MyBookings`, `LoadingOverlay`, `PaytrailPayment*`/`PaymentSheet`, routes `success.tsx` / `cancel.tsx`; backend `components/settings/stripe-connect.tsx`, `hooks/billing/`, `main-nav`, `mobile-bottom-nav`, `loader`; `@clerk/nextjs` uninstalled. Recover from git history if ever needed.
 - [ ] Swedish: add `sv.ts` + a third button once a native speaker has reviewed the texts. Service/category names would need translation columns in the database to be bilingual.
 - [ ] **Finish Cloudinary removal:** `CLOUDINARY_*` env vars **removed from Vercel (26 Oct 2026)**. Before deleting, verified: all 6 current provider documents exist in private R2, and nothing in the DB references Cloudinary. **Still to do (by hand — permanent deletion):** delete folder `cosmix/provider-documents` (and optionally `cosmix/salon-images`) on Cloudinary account `dhedbjqza` with CDN invalidation — the migrated documents are still publicly reachable there — then close accounts `dhedbjqza`, `dzmrvngco`, `dguk4ks45`
 - [ ] Update `scripts/cleanup-test-data.ts` keep-list; commit it
 - [ ] Set up a dev database (e.g. a second Railway environment) so schema work stops hitting production
-- [ ] Uninstall `@clerk/nextjs` — zero importers remain
-- [ ] Likely-orphaned, not yet deleted: `components/settings/stripe-connect.tsx`, `hooks/billing/`, `components/main-nav.tsx`, `components/mobile-bottom-nav.tsx`, `components/loader.tsx`
 
 ### 🔵 Blocked on client
 - [ ] **Apple Developer account — $99/year.** Blocks iOS testing, App Store submission, APNs push, Apple Pay merchant cert, and Sign in with Apple.

@@ -11,8 +11,6 @@ function Layout() {
             <Stack.Screen name="salon-sector" />
             <Stack.Screen name="categories" />
             <Stack.Screen name="checkout" />
-            <Stack.Screen name="success" />
-            <Stack.Screen name="cancel" />
             <Stack.Screen name="map" />
             <Stack.Screen name="bookings" />
             <Stack.Screen name="sign-in" />

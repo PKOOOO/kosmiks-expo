@@ -1,6 +1,6 @@
 import "../global.css";
 import { GluestackUIProvider } from "@/components/ui/gluestack-ui-provider";
-import { Slot } from "expo-router";
+import { Slot, useRouter } from "expo-router";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
@@ -137,6 +137,31 @@ function PushNotificationRegistrar() {
     })();
   }, [isSignedIn]);
 
+  return null;
+}
+
+// Tapping a booking push (C1 confirmation, C4 reminder) opens the customer's
+// upcoming bookings. Also handles the tap that launched the app.
+const BOOKING_PUSH_TYPES = ["booking_reminder", "booking_confirmed"];
+function BookingPushOpener() {
+  const router = useRouter();
+  const { isSignedIn } = useAuth();
+  useEffect(() => {
+    const Notifications = notificationsModule;
+    if (!Notifications || !isSignedIn) return;
+    const handled = new Set<string>();
+    const open = (response: any) => {
+      const id = response?.notification?.request?.identifier;
+      const type = response?.notification?.request?.content?.data?.type;
+      if (!BOOKING_PUSH_TYPES.includes(type) || (id && handled.has(id))) return;
+      if (id) handled.add(id);
+      Notifications.clearLastNotificationResponseAsync?.().catch?.(() => {});
+      router.push("/bookings?view=upcoming" as any);
+    };
+    Notifications.getLastNotificationResponseAsync?.().then(open).catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    return () => sub.remove();
+  }, [isSignedIn, router]);
   return null;
 }
 
@@ -306,6 +331,7 @@ export default function Layout() {
             <GluestackUIProvider mode="light">
               <OfflineBanner>
                 <Slot />
+                <BookingPushOpener />
               </OfflineBanner>
             </GluestackUIProvider>
           </SafeAreaProvider>

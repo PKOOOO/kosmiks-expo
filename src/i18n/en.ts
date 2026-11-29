@@ -282,10 +282,10 @@ const en: DeepStrings<Dict> = {
     saved: "Your details were saved",
     saveFailed: "Couldn't save your details",
     title: "Settings",
-    username: "Username",
-    usernamePlaceholder: "Enter your username",
+    username: "Name",
+    usernamePlaceholder: "Your name",
     email: "Email address",
-    phone: "Phone",
+    emailLocked: "This is your Google sign-in email and can't be changed here.",
   },
   signIn: {
     wait: "Please wait",
