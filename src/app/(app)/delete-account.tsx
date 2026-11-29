@@ -35,6 +35,7 @@ export default function DeleteAccountScreen() {
   const { signOut } = useClerk();
   const [confirmText, setConfirmText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [deleted, setDeleted] = useState(false);
 
   const word = t('deleteAccount.confirmWord');
   const ready = confirmText.trim().toUpperCase() === word.toUpperCase();
@@ -57,9 +58,18 @@ export default function DeleteAccountScreen() {
       }
       // The server already removed the login and push tokens; tidy up the phone.
       await AsyncStorage.removeItem(PUSH_TOKEN_STORAGE_KEY).catch(() => {});
-      await signOut().catch(() => {});
+      // Leave first, sign out after. Signing out while this screen and the
+      // settings screen under it were still open made both render nothing and
+      // race to navigate (settings → sign-in, this → home): the app stayed
+      // blank white (tester report, Nov 2026).
+      setDeleted(true);
+      if (router.canDismiss()) router.dismissAll();
       router.replace('/');
-      Alert.alert(t('deleteAccount.doneTitle'), t('deleteAccount.doneBody'));
+      setTimeout(() => {
+        signOut().catch(() => {});
+        Alert.alert(t('deleteAccount.doneTitle'), t('deleteAccount.doneBody'));
+      }, 300);
+      return;
     } catch (error) {
       Alert.alert(t('deleteAccount.notDeleted'), describeError(error).message);
     } finally {
@@ -67,7 +77,7 @@ export default function DeleteAccountScreen() {
     }
   };
 
-  if (!isSignedIn) return null;
+  if (!isSignedIn || deleted) return <View style={{ flex: 1, backgroundColor: '#FFFFFF' }} />;
 
   const erased: TKey[] = ['deleteAccount.erased1', 'deleteAccount.erased2', 'deleteAccount.erased3'];
   const kept: TKey[] = ['deleteAccount.kept1', 'deleteAccount.kept2'];

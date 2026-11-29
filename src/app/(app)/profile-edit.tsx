@@ -11,7 +11,7 @@ import {
   Alert,
   ActivityIndicator,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useIsFocused } from "expo-router";
 import { useFonts } from "expo-font";
 import Header from "@/components/Header";
 import { useAuth, useUser } from "@clerk/clerk-expo";
@@ -27,6 +27,7 @@ export default function ProfileEditPage() {
   const { t } = useT();
   const router = useRouter();
   const { isSignedIn, isLoaded: authLoaded } = useAuth();
+  const isFocused = useIsFocused();
   const { user: clerkUser, isLoaded: userLoaded } = useUser();
   const [isMenuVisible, setMenuVisible] = useState(false);
 
@@ -50,9 +51,11 @@ export default function ProfileEditPage() {
       return;
     }
 
-    // Redirect if not authenticated
+    // Redirect if not authenticated — only when this screen is the one on
+    // display. After an account deletion it sits under the delete screen while
+    // the app goes home, and a second redirect here left the app blank.
     if (!isSignedIn) {
-      router.replace("/sign-in");
+      if (isFocused) router.replace("/sign-in");
       return;
     }
 
@@ -67,7 +70,7 @@ export default function ProfileEditPage() {
       const phoneNumber = clerkUser.phoneNumbers?.[0]?.phoneNumber || "";
       setPhone(phoneNumber);
     }
-  }, [clerkUser, isSignedIn, authLoaded, userLoaded, router]);
+  }, [clerkUser, isSignedIn, authLoaded, userLoaded, router, isFocused]);
 
   const handleSave = async () => {
     if (!name || !email) {

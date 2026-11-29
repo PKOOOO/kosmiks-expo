@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Text, StyleSheet } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsOffline } from '@/lib/network';
 import { forgetSavedNotice, useShowingSavedData } from '@/lib/offline-cache';
 import { useT } from '@/i18n';
@@ -11,18 +11,23 @@ const white = '#FFFFFF';
 const BANNER_HEIGHT = 34;
 const RESTORED_VISIBLE_MS = 2000;
 
+type Mode = 'hidden' | 'offline' | 'restored' | 'saved';
+
 /**
- * App-wide connection banner, mounted once in the root layout. Slides in under
- * the status bar while offline; on reconnect it briefly says the connection is
- * back, then slides away. It never blocks touches on the screen below.
+ * App-wide connection banner, wrapped around every screen in the root layout.
+ *
+ * While shown it sits above the screen and pushes it down (it used to float on
+ * top and covered the screens' headers — tester report, Nov 2026). The banner
+ * already covers the status bar, so screens below it get a top safe-area inset
+ * of 0: hook users through the context below, native `SafeAreaView`s because
+ * they no longer overlap the status bar.
  */
-export default function OfflineBanner() {
+export default function OfflineBanner({ children }: { children: React.ReactNode }) {
   const { t } = useT();
   const isOffline = useIsOffline();
   const showingSaved = useShowingSavedData();
   const insets = useSafeAreaInsets();
-  const [mode, setMode] = useState<'hidden' | 'offline' | 'restored' | 'saved'>('hidden');
-  const translateY = useRef(new Animated.Value(-(BANNER_HEIGHT + 60))).current;
+  const [mode, setMode] = useState<Mode>('hidden');
 
   useEffect(() => {
     if (isOffline) {
@@ -48,49 +53,46 @@ export default function OfflineBanner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showingSaved, isOffline, mode === 'restored']);
 
-  useEffect(() => {
-    Animated.timing(translateY, {
-      toValue: mode === 'hidden' ? -(BANNER_HEIGHT + insets.top) : 0,
-      duration: 250,
-      useNativeDriver: true,
-    }).start();
-  }, [mode, insets.top, translateY]);
-
+  const visible = mode !== 'hidden';
+  const childInsets = useMemo(() => (visible ? { ...insets, top: 0 } : insets), [visible, insets]);
   const restored = mode === 'restored';
 
   return (
-    <Animated.View
-      pointerEvents="none"
-      accessibilityLiveRegion="polite"
-      style={[styles.banner, { paddingTop: insets.top, height: BANNER_HEIGHT + insets.top, transform: [{ translateY }] }]}
-    >
-      <Ionicons name={restored ? 'wifi' : mode === 'saved' ? 'time-outline' : 'cloud-offline-outline'} size={16} color={white} />
-      <Text style={styles.text} numberOfLines={1}>
-        {restored
-          ? t('errors.restored')
-          : mode === 'saved'
-            ? t('errors.savedInfo')
-            : showingSaved ? t('errors.offlineSaved') : t('errors.offlineTitle')}
-      </Text>
-    </Animated.View>
+    <View style={styles.root}>
+      {visible && (
+        <View
+          accessibilityLiveRegion="polite"
+          style={[styles.banner, { paddingTop: insets.top, height: BANNER_HEIGHT + insets.top }]}
+        >
+          <Ionicons name={restored ? 'wifi' : mode === 'saved' ? 'time-outline' : 'cloud-offline-outline'} size={16} color={white} />
+          <Text style={styles.text} numberOfLines={1}>
+            {restored
+              ? t('errors.restored')
+              : mode === 'saved'
+                ? t('errors.savedInfo')
+                : showingSaved ? t('errors.offlineSaved') : t('errors.offlineTitle')}
+          </Text>
+        </View>
+      )}
+      <SafeAreaInsetsContext.Provider value={childInsets}>
+        <View style={styles.root}>{children}</View>
+      </SafeAreaInsetsContext.Provider>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   banner: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 1000,
-    elevation: 1000,
     backgroundColor: darkBrown,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    paddingHorizontal: 16,
   },
   text: {
+    flexShrink: 1,
     fontFamily: 'Philosopher-Bold',
     fontSize: 14,
     color: white,

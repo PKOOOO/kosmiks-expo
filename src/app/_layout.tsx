@@ -304,8 +304,9 @@ export default function Layout() {
         >
           <SafeAreaProvider>
             <GluestackUIProvider mode="light">
-              <Slot />
-              <OfflineBanner />
+              <OfflineBanner>
+                <Slot />
+              </OfflineBanner>
             </GluestackUIProvider>
           </SafeAreaProvider>
         </StripeProvider>
